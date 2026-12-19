@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from dead_reckoning.labels.barriers import Outcome, valid_ohlc
+from dead_reckoning.datasets.labels.barriers import Outcome, valid_ohlc
 from dead_reckoning.research.missing_bars import HORIZON, SL, TP, evaluate, runs
 
 

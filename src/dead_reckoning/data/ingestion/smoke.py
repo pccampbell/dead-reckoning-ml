@@ -5,11 +5,11 @@ from datetime import date
 import polars as pl
 
 from dead_reckoning.config import Config
-from dead_reckoning.ingestion.assets import asset_symbols, ingest_assets
-from dead_reckoning.ingestion.bars import ingest_bars
-from dead_reckoning.ingestion.manifest import Manifest, missing_intervals
-from dead_reckoning.market_data.alpaca import AlpacaClient, session_bounds
-from dead_reckoning.universe.liquidity import build_universe, universe_symbols
+from dead_reckoning.data.ingestion.assets import asset_symbols, ingest_assets
+from dead_reckoning.data.ingestion.bars import ingest_bars
+from dead_reckoning.data.ingestion.manifest import Manifest, missing_intervals
+from dead_reckoning.data.providers.alpaca import AlpacaClient, session_bounds
+from dead_reckoning.data.universe.liquidity import build_universe, universe_symbols
 
 SMOKE_SYMBOLS = ["AAPL", "MSFT"]
 SMOKE_START = date(2025, 1, 2)

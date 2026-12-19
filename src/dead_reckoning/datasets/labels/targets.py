@@ -5,8 +5,8 @@ import polars as pl
 
 from dead_reckoning.datasets.artifacts import KEYS
 from dead_reckoning.datasets.candidates import UTC_US
-from dead_reckoning.labels.barriers import Outcome
-from dead_reckoning.labels.paths import REASONS, fixed_returns, resolve_paths
+from dead_reckoning.datasets.labels.barriers import Outcome
+from dead_reckoning.datasets.labels.paths import REASONS, fixed_returns, resolve_paths
 
 
 def timestamp_column(name, opening, offsets, valid):

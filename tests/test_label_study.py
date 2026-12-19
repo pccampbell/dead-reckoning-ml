@@ -8,10 +8,10 @@ from typer.testing import CliRunner
 
 from dead_reckoning.cli import app
 from dead_reckoning.config import Config, LabelStudyConfig
-from dead_reckoning.ingestion.manifest import Manifest
+from dead_reckoning.data.ingestion.manifest import Manifest
+from dead_reckoning.data.storage.parquet import write_pages
 from dead_reckoning.research.data import prior_universe, query_connection, sampled_sessions
 from dead_reckoning.research.study import run_study, session_evidence
-from dead_reckoning.storage.parquet import write_pages
 
 
 def store(root, dataset, frame, start, end, symbols):

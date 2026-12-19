@@ -1,0 +1,16 @@
+{
+  "candidates": {
+    "datasets/artifacts.py": "42e2d8104715df03b79c44acd7b53aa61b63b18d766794841617345553e670db",
+    "datasets/candidates.py": "acc492aa9f7e0f3259ef2d7ff45e8f795f3e2cd0d85a2c224dd512bbd344aef4",
+    "storage/history.py": "0f176ac43a7cb737c69ca5fb76456a1b6b05e8a10cf401c06349929b0248f973",
+    "universe/liquidity.py": "8ff101c2366ae7a54c34f2f61bf2e8bbdbbf093e5f81f7d3f22f412e5e91b755"
+  },
+  "labels": {
+    "datasets/artifacts.py": "42e2d8104715df03b79c44acd7b53aa61b63b18d766794841617345553e670db",
+    "datasets/labels.py": "739990ca403b186f529406e833f4fabc75532cf371c69ede2304a24d4ba5404c",
+    "datasets/targets.py": "bd94186aa6b7e8f643896fdc0a031b57a3fe7e2de46eb9041dde72b895158cd3",
+    "labels/barriers.py": "161dd1632f26a18f3e3c077c18a3bf42f63dbfbd901eb062a1e59ef427c4ca4b",
+    "labels/paths.py": "12aa7355abfd528da605e566a567a6b41808602a51a9ab5c0c67d53104d35fd9",
+    "storage/history.py": "0f176ac43a7cb737c69ca5fb76456a1b6b05e8a10cf401c06349929b0248f973"
+  }
+}

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from dead_reckoning.config import LabelStudyConfig
-from dead_reckoning.labels.barriers import Outcome, first_touches, resolve, valid_ohlc
+from dead_reckoning.datasets.labels.barriers import Outcome, first_touches, resolve, valid_ohlc
 from dead_reckoning.research.data import decision_grid, sampled_sessions
 
 

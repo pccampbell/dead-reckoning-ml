@@ -1,29 +1,31 @@
 """Policy-independent scheduled decisions from the corrected prior-only universe."""
 
 import logging
-from datetime import date
+from datetime import date, timedelta
 from importlib.metadata import version
+from itertools import groupby
 from time import monotonic
 
+import duckdb
 import polars as pl
 
 from dead_reckoning.config import validate_range
+from dead_reckoning.data.history import HistoricalAccess, read_universe
+from dead_reckoning.data.ingestion.manifest import coverage_fingerprint
+from dead_reckoning.data.universe.liquidity import UNIVERSE_ALGORITHM, current_universe
 from dead_reckoning.datasets.artifacts import (
     artifact_path,
     completed,
     connection,
     digest,
     finish_run,
-    implementation,
     open_artifact,
     plan_partitions,
     sessions,
     write_partition,
     writer_lock,
 )
-from dead_reckoning.ingestion.manifest import Manifest
-from dead_reckoning.storage.history import minute_inventory, minute_paths
-from dead_reckoning.universe.liquidity import UNIVERSE_ALGORITHM, current_universe
+from dead_reckoning.datasets.compatibility import SEMANTIC_VERSION
 
 log = logging.getLogger(__name__)
 UTC_US = pl.Datetime("us", "UTC")
@@ -33,24 +35,18 @@ def candidate_definition(config):
     return {
         "kind": "candidates",
         "schema_version": 1,
+        "semantic_version": SEMANTIC_VERSION,
         "configuration": config.dataset.candidates.model_dump(mode="json"),
         "universe": config.universe.model_dump(exclude={"ingestion_rank"}),
         "universe_algorithm": UNIVERSE_ALGORITHM,
         "calendar": "XNYS",
         "calendar_version": version("exchange-calendars"),
-        "versions": {name: version(name) for name in ("duckdb", "polars")},
         "data_conventions": {
             "feed": config.data.feed,
             "adjustment": config.data.adjustment,
             "provider": config.data.provider,
             "asof": "-",
         },
-        "implementation": implementation(
-            "datasets/candidates.py",
-            "datasets/artifacts.py",
-            "storage/history.py",
-            "universe/liquidity.py",
-        ),
     }
 
 
@@ -103,8 +99,8 @@ def checked_universe(config, start, end):
         raise ValueError("Corrected universe definition is stale; run 'universe build' first")
     if date.fromisoformat(meta["start"]) > start or date.fromisoformat(meta["end"]) < end:
         raise ValueError("Corrected universe does not cover this range; run 'universe build'")
-    with Manifest(config.data.root) as manifest:
-        if meta["daily_fingerprint"] != manifest.fingerprint("daily_bars"):
+    with duckdb.connect(str(config.data.root / "metadata/ingestion.duckdb"), read_only=True) as db:
+        if meta["daily_fingerprint"] != coverage_fingerprint(db, "daily_bars"):
             raise ValueError("Daily sources changed; run 'universe build' before candidates")
     return folder, meta
 
@@ -117,7 +113,6 @@ def build_candidates(config, start=None, end=None, output_id=None, rebuild=False
     if not schedule:
         raise ValueError("No regular trading sessions in requested range")
     source, source_meta = checked_universe(config, start, end)
-    coverage = minute_inventory(config.data.root, start, end)
     definition = candidate_definition(config)
     output_id = output_id or f"candidates_{digest(definition)[:16]}"
     built = skipped = 0
@@ -127,56 +122,63 @@ def build_candidates(config, start=None, end=None, output_id=None, rebuild=False
         )
         plan_partitions(folder, meta, [s["session_date"] for s in schedule])
         with connection(config, config.data.root) as db:
-            members = db.sql(
-                """SELECT * FROM read_parquet($path) WHERE date >= $start AND date < $end
-                    AND liquidity_rank <= $size ORDER BY date, liquidity_rank""",
-                params={
-                    "path": str(source / "daily_liquidity.parquet"),
-                    "start": start,
-                    "end": end,
-                    "size": config.dataset.candidates.universe_size,
-                },
-            ).pl()
-            for session in schedule:
-                day = session["session_date"]
-                selected = members.filter(pl.col("date") == day)
-                if selected.is_empty():
-                    raise ValueError(
-                        f"No eligible universe on {day}; no candidates silently omitted"
-                    )
-                # Request completion gates the build, never which individual rows qualify.
-                minute_paths(coverage, config.data.root, day, selected["symbol"].to_list())
-                dependency = {
-                    "prior_members": digest(
-                        selected.select(
-                            "symbol",
-                            "liquidity_rank",
-                            "feature_date",
-                            "trailing_median_dollar_volume",
-                        )
-                        .sort("symbol")
-                        .to_dicts()
-                    ),
-                    "session_open": str(session["open"]),
-                    "session_close": str(session["close"]),
-                }
-                if completed(folder, meta, day, dependency, rebuild):
-                    skipped += 1
-                    continue
-                frame = make_candidates(selected, session, config.dataset.candidates)
-                write_partition(
-                    folder,
-                    meta,
-                    day,
-                    frame,
-                    dependency,
-                    {
-                        "symbols": selected.height,
-                        "universe_generation": source_meta["generation"],
-                        "decisions_per_symbol": frame.height // selected.height,
-                        "minute_request_coverage": "complete; actual bars never gate candidates",
-                    },
+            for _, month_iterator in groupby(
+                schedule,
+                lambda row: (
+                    row["session_date"].year,
+                    row["session_date"].month,
+                ),
+            ):
+                month = list(month_iterator)
+                members = read_universe(
+                    db,
+                    source / "daily_liquidity.parquet",
+                    month[0]["session_date"],
+                    month[-1]["session_date"] + timedelta(days=1),
+                    config.dataset.candidates.universe_size,
                 )
-                built += 1
-                log.info("Candidates %s: %s rows", day, frame.height)
+                symbols_by_day = {day: f["symbol"].to_list() for day, f in members.items()}
+                access = HistoricalAccess(config.data.root, month, symbols_by_day)
+                for session in month:
+                    day = session["session_date"]
+                    selected = members.get(day)
+                    if selected is None or selected.is_empty():
+                        raise ValueError(
+                            f"No eligible universe on {day}; no candidates silently omitted"
+                        )
+                    # Request completion gates the build, never which individual rows qualify.
+                    access.plan(day)
+                    dependency = {
+                        "prior_members": digest(
+                            selected.select(
+                                "symbol",
+                                "liquidity_rank",
+                                "feature_date",
+                                "trailing_median_dollar_volume",
+                            )
+                            .sort("symbol")
+                            .to_dicts()
+                        ),
+                        "session_open": str(session["open"]),
+                        "session_close": str(session["close"]),
+                    }
+                    if completed(folder, meta, day, dependency, rebuild):
+                        skipped += 1
+                        continue
+                    frame = make_candidates(selected, session, config.dataset.candidates)
+                    write_partition(
+                        folder,
+                        meta,
+                        day,
+                        frame,
+                        dependency,
+                        {
+                            "symbols": selected.height,
+                            "universe_generation": source_meta["generation"],
+                            "decisions_per_symbol": frame.height // selected.height,
+                            "minute_request_coverage": "complete; bars never gate candidates",
+                        },
+                    )
+                    built += 1
+                    log.info("Candidates %s: %s rows", day, frame.height)
         return finish_run(folder, meta, start, end, built, skipped, started, config)

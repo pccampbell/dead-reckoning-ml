@@ -134,6 +134,8 @@ class DatasetConfig(StrictModel):
         ]
     )
     fixed_horizons: list[int] = Field(default_factory=lambda: [15, 30, 60, 90, 120])
+    extraction_batch: Literal["daily", "weekly", "monthly"] = "daily"
+    max_batch_rows: int = Field(default=1_000_000, ge=1)
 
     @model_validator(mode="after")
     def valid_dataset(self) -> Self:

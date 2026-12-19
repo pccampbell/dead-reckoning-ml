@@ -6,8 +6,8 @@ from zoneinfo import ZoneInfo
 
 import polars as pl
 
-from dead_reckoning.market_data.alpaca import AlpacaClient, stock_bar_symbol, stock_bar_symbols
-from dead_reckoning.storage.parquet import read_metadata, write_pages
+from dead_reckoning.data.providers.alpaca import AlpacaClient, stock_bar_symbol, stock_bar_symbols
+from dead_reckoning.data.storage.parquet import read_metadata, write_pages
 
 log = logging.getLogger(__name__)
 ASSET_SCHEMA = {

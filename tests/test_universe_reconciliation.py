@@ -5,16 +5,16 @@ import duckdb
 import polars as pl
 
 from dead_reckoning.config import Credentials, load_config
-from dead_reckoning.ingestion.bars import ingest_bars
-from dead_reckoning.ingestion.manifest import Manifest
-from dead_reckoning.market_data.alpaca import AlpacaClient, session_bounds
-from dead_reckoning.storage.parquet import atomic_json
-from dead_reckoning.universe.liquidity import (
+from dead_reckoning.data.calendar import session_dates
+from dead_reckoning.data.ingestion.bars import ingest_bars
+from dead_reckoning.data.ingestion.manifest import Manifest
+from dead_reckoning.data.providers.alpaca import AlpacaClient, session_bounds
+from dead_reckoning.data.storage.parquet import atomic_json
+from dead_reckoning.data.universe.liquidity import (
     compare_universes,
     prior_liquidity_sql,
-    session_dates,
 )
-from dead_reckoning.universe.reconciliation import reconcile_minutes
+from dead_reckoning.data.universe.reconciliation import reconcile_minutes
 
 
 def test_prior_population_current_day_invariance_and_staleness(tmp_path):

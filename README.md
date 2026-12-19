@@ -18,7 +18,7 @@ Use paper-account keys for the asset endpoint.
 Configure `data.root` in `configs/data.yaml` for an external data directory;
 the default is `~/dead-reckoning-data`. Credentials are never stored in YAML.
 
-`query.memory_limit` and `query.threads` control DuckDB's liquidity calculations;
+`query.memory_limit` and `query.threads` control DuckDB's universe and dataset queries;
 the defaults are 8GB and 8 threads. These do not control download concurrency or
 cap total process memory. Large query intermediates can spill to
 `<data.root>/metadata/query_tmp`; use a fast local drive for the data root.
@@ -161,7 +161,7 @@ dead-reckoning --config configs/label_study_v1.yaml research labels --resume <ru
 Include `--smoke` when resuming a smoke run. Resume rejects changed source,
 dependency versions, manifest, or configuration, and recalculates aggregates.
 
-The reusable engine is `dead_reckoning.labels.barriers`. It retains TP, SL,
+The reusable engine is `dead_reckoning.datasets.labels.barriers`. It retains TP, SL,
 expiration, ambiguity, and UNKNOWN evidence. Opens precede intrabar high/low checks;
 adverse stop gaps fill at the open, favorable TP gaps at the threshold. Missing or
 invalid minutes before an exit yield UNKNOWN; gaps after a resolved exit do not.
@@ -196,7 +196,8 @@ These defaults build only January 2019, with no downloads. Configuration fingerp
 daily atomic Parquet partitions and manifests support resume, additional date ranges,
 selected partition rebuilds and independent label policies. Future feature groups
 join using the same symbol/UTC decision keys. Features, assembly and training are not
-implemented here. See [architecture, schemas and command examples](docs/datasets.md).
+implemented here. See [architecture, schemas and command examples](docs/datasets.md)
+and the [measured performance and organization review](docs/performance.md).
 
 ## Development
 

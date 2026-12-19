@@ -3,10 +3,10 @@ from typer.testing import CliRunner
 
 from dead_reckoning.cli import app
 from dead_reckoning.config import load_config
-from dead_reckoning.ingestion.assets import asset_symbols
-from dead_reckoning.ingestion.manifest import Manifest
-from dead_reckoning.market_data.alpaca import stock_bar_symbols
-from dead_reckoning.storage.parquet import atomic_json
+from dead_reckoning.data.ingestion.assets import asset_symbols
+from dead_reckoning.data.ingestion.manifest import Manifest
+from dead_reckoning.data.providers.alpaca import stock_bar_symbols
+from dead_reckoning.data.storage.parquet import atomic_json
 
 
 def test_stock_bar_identifiers_keep_inactive_tickers_and_supported_suffixes():

@@ -6,8 +6,8 @@ from typer.testing import CliRunner
 
 from dead_reckoning.cli import app
 from dead_reckoning.config import load_config
-from dead_reckoning.ingestion.manifest import Manifest, missing_intervals
-from dead_reckoning.universe.liquidity import current_universe
+from dead_reckoning.data.ingestion.manifest import Manifest, missing_intervals
+from dead_reckoning.data.universe.liquidity import current_universe
 
 
 def test_unattempted_broad_symbol_blocks_build_and_resume_skips_completed(

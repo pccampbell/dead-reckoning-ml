@@ -14,6 +14,7 @@ import numpy as np
 import polars as pl
 
 from dead_reckoning.config import load_config
+from dead_reckoning.data.storage.parquet import atomic_json
 from dead_reckoning.datasets.artifacts import (
     KEYS,
     completed,
@@ -23,7 +24,6 @@ from dead_reckoning.datasets.artifacts import (
 )
 from dead_reckoning.datasets.candidates import build_candidates
 from dead_reckoning.datasets.labels import build_labels
-from dead_reckoning.storage.parquet import atomic_json
 
 CANDIDATES = "foundation_2019_v2"
 BARRIER = "foundation_original_60m_v2"

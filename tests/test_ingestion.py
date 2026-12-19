@@ -4,10 +4,10 @@ import polars as pl
 import pytest
 
 from dead_reckoning.config import Credentials, load_config
-from dead_reckoning.ingestion.bars import ingest_bars
-from dead_reckoning.ingestion.manifest import Manifest, missing_intervals
-from dead_reckoning.market_data.alpaca import BAR_SCHEMA, AlpacaClient, bars_frame
-from dead_reckoning.storage.parquet import read_metadata, write_pages
+from dead_reckoning.data.ingestion.bars import ingest_bars
+from dead_reckoning.data.ingestion.manifest import Manifest, missing_intervals
+from dead_reckoning.data.providers.alpaca import BAR_SCHEMA, AlpacaClient, bars_frame
+from dead_reckoning.data.storage.parquet import read_metadata, write_pages
 
 
 def test_missing_coverage_gaps_and_extensions():

@@ -9,9 +9,9 @@ from pathlib import Path
 import duckdb
 import polars as pl
 
-from dead_reckoning.ingestion.assets import asset_symbols
-from dead_reckoning.market_data.alpaca import stock_bar_symbols
-from dead_reckoning.storage.parquet import atomic_json, read_metadata
+from dead_reckoning.data.ingestion.assets import asset_symbols
+from dead_reckoning.data.providers.alpaca import stock_bar_symbols
+from dead_reckoning.data.storage.parquet import atomic_json, read_metadata
 
 
 def missing_intervals(
@@ -32,6 +32,16 @@ def missing_intervals(
     if cursor < end:
         missing.append((cursor, end))
     return missing
+
+
+def coverage_fingerprint(db, dataset):
+    """Read-only source identity; dataset readers need not reconcile every raw file."""
+    rows = db.execute(
+        "SELECT path, symbol, start_date, end_date, row_count, epoch_us(updated_at) "
+        "FROM coverage WHERE dataset = ? AND status = 'complete' ORDER BY path, symbol",
+        [dataset],
+    ).fetchall()
+    return hashlib.sha256(json.dumps(rows, default=str).encode()).hexdigest()
 
 
 class Manifest:
@@ -173,12 +183,7 @@ class Manifest:
         ]
 
     def fingerprint(self, dataset: str) -> str:
-        rows = self.db.execute(
-            "SELECT path, symbol, start_date, end_date, row_count, epoch_us(updated_at) "
-            "FROM coverage WHERE dataset = ? AND status = 'complete' ORDER BY path, symbol",
-            [dataset],
-        ).fetchall()
-        return hashlib.sha256(json.dumps(rows, default=str).encode()).hexdigest()
+        return coverage_fingerprint(self.db, dataset)
 
     def bounds(self, dataset: str) -> tuple[date | None, date | None]:
         return self.db.execute(

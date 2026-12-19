@@ -5,7 +5,7 @@ import logging
 import numpy as np
 import polars as pl
 
-from dead_reckoning.labels.barriers import Outcome, resolve
+from dead_reckoning.datasets.labels.barriers import Outcome, resolve
 
 log = logging.getLogger(__name__)
 

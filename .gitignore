@@ -11,4 +11,4 @@ build/
 *.parquet
 *.duckdb*
 *.partial
-data/
+/data/

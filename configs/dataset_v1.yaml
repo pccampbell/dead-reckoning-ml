@@ -12,6 +12,9 @@ query:
   memory_limit: "2GB"
   threads: 4
 dataset:
+  # Execution settings only; daily outputs and dataset semantics stay identical.
+  extraction_batch: daily
+  max_batch_rows: 1000000
   start: "2019-01-01"
   end: "2019-02-01"
   candidates:

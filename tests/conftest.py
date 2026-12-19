@@ -11,8 +11,8 @@ from zoneinfo import ZoneInfo
 import pytest
 import yaml
 
-from dead_reckoning.market_data import alpaca
-from dead_reckoning.universe.liquidity import session_dates
+from dead_reckoning.data.calendar import session_dates
+from dead_reckoning.data.providers import alpaca
 
 
 @pytest.fixture

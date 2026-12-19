@@ -9,10 +9,10 @@ from typer.testing import CliRunner
 
 from dead_reckoning.cli import app
 from dead_reckoning.config import load_config
-from dead_reckoning.ingestion.manifest import Manifest
-from dead_reckoning.ingestion.validation import validate_data
-from dead_reckoning.market_data.alpaca import BAR_SCHEMA
-from dead_reckoning.storage.parquet import METADATA_KEY, write_pages
+from dead_reckoning.data.ingestion.manifest import Manifest
+from dead_reckoning.data.ingestion.validation import validate_data
+from dead_reckoning.data.providers.alpaca import BAR_SCHEMA
+from dead_reckoning.data.storage.parquet import METADATA_KEY, write_pages
 
 
 def store(root, name="a", frame=None, symbols=None):

@@ -3,12 +3,12 @@
 import polars as pl
 from typer.testing import CliRunner
 
-from dead_reckoning import cli
 from dead_reckoning.cli import app
+from dead_reckoning.cli import data as cli
 from dead_reckoning.config import load_config
-from dead_reckoning.ingestion import smoke
-from dead_reckoning.ingestion.manifest import Manifest
-from dead_reckoning.universe.liquidity import current_universe
+from dead_reckoning.data.ingestion import smoke
+from dead_reckoning.data.ingestion.manifest import Manifest
+from dead_reckoning.data.universe.liquidity import current_universe
 
 
 def test_end_to_end_smoke(config_path, market_server):

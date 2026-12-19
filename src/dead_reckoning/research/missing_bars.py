@@ -16,11 +16,17 @@ import numpy as np
 import polars as pl
 
 from dead_reckoning.config import load_config
-from dead_reckoning.labels.barriers import Outcome, resolve
-from dead_reckoning.labels.paths import fixed_returns, price_grid, resolve_paths, scan_paths
-from dead_reckoning.research.data import inventory, minute_paths, query_connection, read_minutes
+from dead_reckoning.data.history import inventory, minute_paths, read_minutes
+from dead_reckoning.data.storage.parquet import atomic_json
+from dead_reckoning.datasets.labels.barriers import Outcome, resolve
+from dead_reckoning.datasets.labels.paths import (
+    fixed_returns,
+    price_grid,
+    resolve_paths,
+    scan_paths,
+)
+from dead_reckoning.research.data import query_connection
 from dead_reckoning.research.study import unpack
-from dead_reckoning.storage.parquet import atomic_json
 
 TOLERANCES = (0, 1, 2, 5, None)
 SIZES = (100, 250, 500)
@@ -35,7 +41,7 @@ def runs(mask):
 
 
 def evaluate(prices, present, good, starts):
-    """Compatibility wrapper around the reusable observed-price path evaluator."""
+    """Evaluate the saved study's policies using the shared path calculations."""
     evidence = scan_paths(prices, present, good, starts, [HORIZON], [TP], [SL])
     policies = resolve_paths(evidence, TP, SL, HORIZON, TOLERANCES)
     first = policies[0]

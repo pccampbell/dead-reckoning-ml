@@ -11,8 +11,8 @@ import duckdb
 import polars as pl
 import pyarrow.parquet as pq
 
-from dead_reckoning.market_data.alpaca import BAR_SCHEMA, session_bounds
-from dead_reckoning.storage.parquet import METADATA_KEY
+from dead_reckoning.data.providers.alpaca import BAR_SCHEMA, session_bounds
+from dead_reckoning.data.storage.parquet import METADATA_KEY
 
 log = logging.getLogger(__name__)
 

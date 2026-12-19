@@ -3,10 +3,11 @@ from datetime import UTC, date, datetime, timedelta
 import polars as pl
 
 from dead_reckoning.config import load_config
-from dead_reckoning.ingestion.manifest import Manifest
-from dead_reckoning.market_data.alpaca import BAR_SCHEMA
-from dead_reckoning.storage.parquet import write_pages
-from dead_reckoning.universe.liquidity import build_universe, session_dates
+from dead_reckoning.data.calendar import session_dates
+from dead_reckoning.data.ingestion.manifest import Manifest
+from dead_reckoning.data.providers.alpaca import BAR_SCHEMA
+from dead_reckoning.data.storage.parquet import write_pages
+from dead_reckoning.data.universe.liquidity import build_universe
 
 
 def test_prior_window_union_and_future_invariance(config_path):

@@ -7,30 +7,17 @@ from pathlib import Path
 from uuid import uuid4
 
 import duckdb
-import exchange_calendars as xcals
 import polars as pl
 
 from dead_reckoning.config import Config, validate_range
-from dead_reckoning.ingestion.assets import asset_symbols
-from dead_reckoning.ingestion.manifest import Manifest, missing_intervals
-from dead_reckoning.market_data.alpaca import session_bounds
-from dead_reckoning.storage.parquet import atomic_json
+from dead_reckoning.data.calendar import session_dates
+from dead_reckoning.data.ingestion.assets import asset_symbols
+from dead_reckoning.data.ingestion.manifest import Manifest, missing_intervals
+from dead_reckoning.data.providers.alpaca import session_bounds
+from dead_reckoning.data.storage.parquet import atomic_json
 
 log = logging.getLogger(__name__)
 UNIVERSE_ALGORITHM = "prior_session_asof_v2"
-
-
-def session_dates(start: date, end: date) -> pl.DataFrame:
-    """A calendar independent of any stock's current-day bar availability."""
-    calendar = xcals.get_calendar("XNYS", start=str(start), end=str(end))
-    return pl.DataFrame(
-        {
-            "date": pl.Series(
-                [stamp.date() for stamp in calendar.sessions if start <= stamp.date() < end],
-                dtype=pl.Date,
-            )
-        }
-    )
 
 
 def prior_liquidity_sql(lookback: int, minimum: int, staleness: int) -> str:

@@ -2,6 +2,7 @@
 
 import json
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 import polars as pl
@@ -10,6 +11,9 @@ from typer.testing import CliRunner
 
 from dead_reckoning.cli import app
 from dead_reckoning.config import CandidateConfig, Config, LabelPolicy
+from dead_reckoning.data.ingestion.manifest import Manifest
+from dead_reckoning.data.storage.parquet import atomic_json, read_metadata, write_pages
+from dead_reckoning.data.universe.liquidity import build_universe
 from dead_reckoning.datasets.artifacts import (
     KEYS,
     completed,
@@ -21,11 +25,8 @@ from dead_reckoning.datasets.artifacts import (
 )
 from dead_reckoning.datasets.candidates import build_candidates, make_candidates
 from dead_reckoning.datasets.labels import build_labels
-from dead_reckoning.datasets.targets import barrier_targets, fixed_targets
-from dead_reckoning.ingestion.manifest import Manifest
-from dead_reckoning.labels.paths import price_grid, scan_paths
-from dead_reckoning.storage.parquet import atomic_json, read_metadata, write_pages
-from dead_reckoning.universe.liquidity import build_universe
+from dead_reckoning.datasets.labels.paths import price_grid, scan_paths
+from dead_reckoning.datasets.labels.targets import barrier_targets, fixed_targets
 
 
 @pytest.fixture
@@ -213,7 +214,7 @@ def test_coverage_required_without_selecting_on_future_availability(dataset_conf
     assert before.equals(all_rows(c.data.root, "candidates", "empty_future"))
     # An absent raw file is a genuine uncovered request and cannot be silently dropped.
     path.unlink()
-    with pytest.raises(ValueError, match="Minute manifest missing"):
+    with pytest.raises(ValueError, match="Manifest references missing minute files"):
         build_candidates(c, output_id="another")
     assert result["rows"] == 240 and original.height > 0
 
@@ -302,3 +303,147 @@ def test_duplicate_unaligned_grid_and_cli_status(dataset_config, tmp_path):
     cfg.write_text(f'data:\n  root: "{c.data.root.as_posix()}"\n')
     result = CliRunner().invoke(app, ["--config", str(cfg), "dataset", "status"])
     assert result.exit_code == 0 and "cohort" in result.output
+
+
+def test_batched_history_filters_session_membership_and_extended_hours(dataset_config):
+    from dead_reckoning.data.history import HistoricalAccess, read_minutes
+    from dead_reckoning.datasets.artifacts import connection
+
+    c = dataset_config
+    schedule = sessions(c.dataset.start, c.dataset.end)
+    path = c.data.root / "raw/minute_bars/test.parquet"
+    frame = pl.read_parquet(path)
+    extra = frame.head(1).with_columns(
+        pl.lit(schedule[0]["open"] - timedelta(hours=2)).alias("timestamp")
+    )
+    meta = read_metadata(path)
+    counts = write_pages(path, [pl.concat([frame, extra]).sort(["symbol", "timestamp"])], meta)
+    with Manifest(c.data.root) as manifest:
+        manifest.record(path, meta, "complete", counts)
+    members = {schedule[0]["session_date"]: ["AAA"], schedule[1]["session_date"]: ["BBB"]}
+    with connection(c, c.data.root) as db:
+        expected = [
+            read_minutes(db, [str(path)], members[s["session_date"]], s["open"], s["close"])
+            for s in schedule
+        ]
+        for mode in ("daily", "weekly", "monthly"):
+            access = HistoricalAccess(c.data.root, schedule, members, mode, 10_000)
+            actual = list(access.iter_sessions(db))
+            assert len(actual) == 2
+            assert all(a.equals(b[1]) for a, b in zip(expected, actual, strict=True))
+            assert access.extraction_stats["queries"] == (2 if mode == "daily" else 1)
+
+
+def test_history_row_limit_splits_batches_and_empty_work_does_not_read(dataset_config):
+    from dead_reckoning.data.history import HistoricalAccess
+    from dead_reckoning.datasets.artifacts import connection
+
+    c = dataset_config
+    schedule = sessions(c.dataset.start, c.dataset.end)
+    members = {s["session_date"]: ["AAA", "BBB"] for s in schedule}
+    access = HistoricalAccess(c.data.root, schedule, members, "monthly", 1000)
+    with connection(c, c.data.root) as db:
+        assert list(access.iter_sessions(db, [])) == []
+        assert access.extraction_stats["queries"] == 0
+        assert len(list(access.iter_sessions(db))) == 2
+        assert access.extraction_stats["queries"] == 2
+        assert access.extraction_stats["max_batch_rows"] <= 1000
+        too_small = HistoricalAccess(c.data.root, schedule, members, "monthly", 100)
+        with pytest.raises(ValueError, match="One session exceeds"):
+            list(too_small.iter_sessions(db))
+
+
+def test_all_batch_modes_generate_identical_targets_and_resume(dataset_config):
+    c = dataset_config
+    build_candidates(c, output_id="cohort")
+    reference = None
+    for mode in ("daily", "weekly", "monthly"):
+        changed = c.model_copy(deep=True)
+        changed.dataset.extraction_batch = mode
+        results = build_labels(
+            changed, "cohort", output_id=f"barrier_{mode}", fixed_id=f"fixed_{mode}"
+        )
+        actual = [all_rows(c.data.root, "labels", r["artifact_id"]) for r in results]
+        if reference is None:
+            reference = actual
+        else:
+            assert all(a.equals(b) for a, b in zip(actual, reference, strict=True))
+    resumed = build_labels(changed, "cohort", output_id="barrier_daily", fixed_id="fixed_daily")
+    assert all(r["built_partitions"] == 0 for r in resumed)
+
+
+def test_semantic_identity_is_independent_of_execution_and_provenance(dataset_config, monkeypatch):
+    from dead_reckoning.datasets import artifacts
+
+    c = dataset_config
+    first = build_candidates(c)
+    folder, meta = read_artifact(c.data.root, "candidates", first["artifact_id"])
+    before = {day: partition_path(folder, day).stat().st_mtime_ns for day in meta["partitions"]}
+    monkeypatch.setattr(artifacts, "provenance", lambda: {"implementation_version": "logging-only"})
+    changed = c.model_copy(deep=True)
+    changed.dataset.extraction_batch = "monthly"
+    changed.dataset.max_batch_rows = 10000
+    second = build_candidates(changed)
+    assert first["artifact_id"] == second["artifact_id"] and second["built_partitions"] == 0
+    assert all(
+        partition_path(folder, day).stat().st_mtime_ns == stamp for day, stamp in before.items()
+    )
+
+
+def test_verified_legacy_definition_can_be_opened_without_rewriting_partitions(dataset_config):
+    from dead_reckoning.datasets import compatibility
+    from dead_reckoning.datasets.artifacts import digest, open_artifact
+    from dead_reckoning.datasets.candidates import candidate_definition
+
+    c = dataset_config
+    verified = json.loads(
+        Path(compatibility.__file__).with_name("legacy_implementations.json").read_text()
+    )
+    definition = candidate_definition(c)
+    legacy = {k: v for k, v in definition.items() if k != "semantic_version"}
+    legacy["implementation"] = verified["candidates"]
+    legacy["versions"] = {"duckdb": "historical"}
+    folder = c.data.root / "datasets/candidates/legacy"
+    metadata = {
+        "artifact_id": "legacy",
+        "stage": "candidates",
+        "schema_version": 1,
+        "definition": legacy,
+        "definition_fingerprint": digest(legacy),
+        "partitions": {},
+    }
+    atomic_json(folder / "metadata.json", metadata)
+    _, opened = open_artifact(c.data.root, "candidates", "candidates", definition, "legacy")
+    assert opened["definition_fingerprint"] == digest(legacy)
+    assert opened["semantic_fingerprint"] == digest(definition)
+    metadata["definition"]["implementation"] = {"unknown.py": "changed"}
+    metadata["definition_fingerprint"] = digest(metadata["definition"])
+    atomic_json(folder / "metadata.json", metadata)
+    with pytest.raises(ValueError, match="Unverified legacy"):
+        open_artifact(c.data.root, "candidates", "candidates", definition, "legacy")
+
+
+def test_changed_source_and_corrupted_output_still_fail_before_extraction(
+    dataset_config, monkeypatch
+):
+    from dead_reckoning.data.history import HistoricalAccess
+
+    c = dataset_config
+    build_candidates(c, output_id="cohort")
+    result = build_labels(c, "cohort", fixed=False, output_id="labels")
+    monkeypatch.setattr(
+        HistoricalAccess, "read_batch", lambda *a, **kw: pytest.fail("unexpected scan")
+    )
+    source = c.data.root / "raw/minute_bars/test.parquet"
+    previous = source.stat()
+    import os
+
+    os.utime(source, ns=(previous.st_atime_ns, previous.st_mtime_ns + 1_000_000_000))
+    with pytest.raises(ValueError, match="Stale dependency"):
+        build_labels(c, "cohort", fixed=False, output_id="labels")
+    os.utime(source, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+    folder, _ = read_artifact(c.data.root, "labels", result[0]["artifact_id"])
+    with partition_path(folder, "2019-11-27").open("ab") as stream:
+        stream.write(b"corrupt")
+    with pytest.raises(ValueError, match="Partition content changed"):
+        build_labels(c, "cohort", fixed=False, output_id="labels")

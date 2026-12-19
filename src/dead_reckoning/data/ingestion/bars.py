@@ -5,9 +5,9 @@ from collections import defaultdict
 from datetime import UTC, date, datetime
 
 from dead_reckoning.config import Config, validate_range
-from dead_reckoning.ingestion.manifest import Manifest, missing_intervals
-from dead_reckoning.market_data.alpaca import AlpacaClient, stock_bar_symbol, stock_bar_symbols
-from dead_reckoning.storage.parquet import write_pages
+from dead_reckoning.data.ingestion.manifest import Manifest, missing_intervals
+from dead_reckoning.data.providers.alpaca import AlpacaClient, stock_bar_symbol, stock_bar_symbols
+from dead_reckoning.data.storage.parquet import write_pages
 
 log = logging.getLogger(__name__)
 

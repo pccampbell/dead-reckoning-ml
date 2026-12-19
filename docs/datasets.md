@@ -28,18 +28,22 @@ rebuilds. Parquet uses Zstandard compression and UTC microsecond timestamps.
 When reading a glob with Polars, use `hive_partitioning=False` if necessary to
 prevent inference of the already stored `session_date` column.
 
-An artifact's fingerprint includes its complete semantic configuration, relevant
-implementation hashes, schema version, and relevant dependency versions. Date
-ranges and query resource settings are excluded from identity, allowing additional
-dates and different resource budgets. Automatic IDs contain a fingerprint suffix;
-explicit IDs must match the original definition or generation fails. Changing
-barrier parameters does not change candidates or fixed-horizon definitions.
-Changing fixed horizons does not change barrier definitions.
+Artifact identity uses semantic version 1, complete semantic configuration, schema,
+calendar version and source candidate semantics. Implementation hashes and numerical
+library versions are separate provenance. Logging changes, package moves and tested
+equivalent execution changes do not force regeneration. Date ranges, extraction
+batch size and resource settings are excluded from identity. Automatic IDs contain
+a fingerprint suffix; explicit IDs must remain semantically compatible. Changing
+barrier parameters does not change candidates or fixed-horizon definitions; changing
+fixed horizons does not change barrier definitions. A meaning-changing implementation
+must bump the semantic version; equivalence tests are required when retaining it.
 
 `metadata.json` records configuration, source candidate ID/definition, schema,
 creation time, per-session completion states, source dependencies, row counts,
 validity summaries, Parquet checksums/sizes and build-run measurements. Runs record
-requested ranges and resources. Coverage envelopes may contain holes; the
+requested ranges and resources. Implementation records include source hashes, an
+implementation version, Python and package versions, linked from new partitions.
+Coverage envelopes may contain holes; the
 per-session states are authoritative. `writer.duckdb` supplies an OS-level writer
 lock, including on Windows; it is not an artifact registry or data service.
 
@@ -57,6 +61,83 @@ not minute prices or future availability. A corrected-universe generation change
 with identical selected rows does not invalidate existing candidate partitions.
 The builder checks that its universe generation matches the daily ingestion
 fingerprint before use; it never silently substitutes the older same-day universe.
+Dataset readers use the read-only coverage fingerprint rather than reconciling
+every raw file. Run an existing ingestion/status reconciliation explicitly if the
+manifest needs recovery; missing coverage/files always fail rather than removing stocks.
+
+The accepted `foundation_*_v2` legacy definitions are explicitly recognized using
+their recorded implementation hashes. Their original metadata definition and
+partition fingerprints remain intact when reused. Compatibility is checked against
+semantic definitions and the unchanged source candidate. Unknown historical
+implementations are preserved but require a new ID; they are not assumed equivalent.
+Automatic IDs now use the semantic fingerprint. An older automatically named artifact
+can be reused by selecting its existing ID explicitly; omitting the ID may create the
+new semantic name once. The accepted explicit v2 IDs need no rename or regeneration.
+
+## Organization and historical access
+
+Canonical modules are grouped by responsibility:
+
+```text
+dead_reckoning/
+  data/
+    ingestion/           # manifest, raw pulls, integrity validation
+    providers/           # Alpaca protocol and data conventions
+    storage/             # atomic Parquet and JSON I/O
+    universe/            # corrected ranking and prior daily support
+    calendar.py          # shared XNYS schedule
+    history.py           # indexed coverage and bounded historical extraction
+  datasets/
+    candidates.py
+    artifacts.py
+    compatibility.py
+    labels/
+      barriers.py        # numerical first touches and execution
+      paths.py           # scheduled fit, missing-bar quality, fixed returns
+      targets.py         # keyed target DataFrames
+      build.py           # artifact orchestration
+  features/              # unchanged; future reusable calculations
+  cli/
+    __init__.py          # Typer app and command registration
+    __main__.py          # python -m dead_reckoning.cli
+    common.py            # shared CLI configuration and error handling
+    data.py              # data commands
+    dataset.py           # candidate and label dataset commands
+    ingest.py            # ingestion commands
+    research.py          # exploratory research commands
+    universe.py          # universe commands
+  research/              # sampling and exploratory reporting
+```
+
+All Python callers use these canonical modules directly; the old `ingestion/`,
+`market_data/`, `storage/`, `universe/`, `labels/` and `datasets/targets.py` paths
+have been removed. For example, import ingestion from `dead_reckoning.data.ingestion`
+and numerical labels from `dead_reckoning.datasets.labels`. CLI names and options
+are unchanged. Research uses the shared calendar, ranking and numerical modules;
+its established volatility/bucketing support was moved, not expanded into new features.
+
+The `cli/` package contains all CLI wiring, command groups and shared CLI helpers;
+there is no separate `commands/` package or `cli.py` file. The installed
+`dead-reckoning` command still uses `dead_reckoning.cli:app`, and
+`python -m dead_reckoning.cli` runs the same application. Reusable pipeline logic
+stays in the data, dataset and research packages.
+
+`HistoricalAccess` indexes completed coverage and validates relevant input files once
+per monthly work window. Its readers join the exact session's symbols and scheduled
+regular hours, so batching does not admit extended hours, future membership or
+overnight label paths. Callers may request raw OHLCV/count/VWAP columns for independent
+future feature calculations. It persists no raw copies.
+
+`dataset.extraction_batch` supports `daily` (default), `weekly` (ISO calendar weeks)
+and `monthly`. Outputs remain daily. `max_batch_rows` defaults to 1,000,000: estimates
+split batches ahead of reading, SQL returns at most the limit plus one, and unexpected
+overflow triggers smaller reads. A session larger than the budget fails explicitly.
+Readers index and process one calendar month at a time even for longer requests.
+DuckDB's `query.memory_limit` is separate from the row limit and is not a total-process
+RAM cap. Wider future feature reads may need smaller batches.
+
+The measured weekly/monthly memory and speed tradeoffs, profiling commands and
+remaining bottlenecks are documented in [the performance review](performance.md).
 
 ## Candidates
 
@@ -217,11 +298,12 @@ historical asset-master limitations still apply; these labels do not correct the
 
 ## Research compatibility
 
-`labels/barriers.py` remains the first-touch/execution implementation.
-`labels/paths.py` adds shared scheduled-fit, gap-quality and endpoint handling.
+`datasets/labels/barriers.py` remains the first-touch/execution implementation.
+`datasets/labels/paths.py` adds shared scheduled-fit, gap-quality and endpoint handling.
 The missing-bar follow-up delegates to it rather than keeping a competing
-calculation. `storage/history.py` supplies the existing bounded DuckDB extraction
-to both research and datasets; original research import names remain available.
+calculation. `data/history.py` supplies the bounded DuckDB extraction
+to both research and datasets. Research imports these canonical modules directly;
+its existing command entry points remain available.
 
 The old study's common cohort kept room for 120 minutes at every entry. The new
 candidate grid does not, so full new-grid aggregate distributions are expected to

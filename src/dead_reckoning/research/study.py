@@ -18,17 +18,15 @@ import psutil
 import yaml
 
 from dead_reckoning.config import Config
-from dead_reckoning.labels.barriers import Touches, first_touches, valid_ohlc
+from dead_reckoning.data.history import inventory, minute_paths, read_minutes
+from dead_reckoning.data.storage.parquet import atomic_json, read_metadata
+from dead_reckoning.datasets.labels.barriers import Touches, first_touches, valid_ohlc
 from dead_reckoning.research.data import (
     decision_grid,
-    inventory,
-    minute_paths,
     prior_universe,
     query_connection,
-    read_minutes,
     sampled_sessions,
 )
-from dead_reckoning.storage.parquet import atomic_json, read_metadata
 
 log = logging.getLogger(__name__)
 
@@ -217,7 +215,11 @@ def run_study(config: Config, resume: Path | None = None) -> Path:
                 ).hexdigest()
                 for p in [
                     *Path(__file__).parent.glob("*.py"),
-                    Path(__file__).parents[1] / "labels/barriers.py",
+                    Path(__file__).parents[1] / "datasets/labels/barriers.py",
+                    Path(__file__).parents[1] / "data/history.py",
+                    Path(__file__).parents[1] / "data/calendar.py",
+                    Path(__file__).parents[1] / "data/universe/features.py",
+                    Path(__file__).parents[1] / "data/universe/liquidity.py",
                     Path(__file__).parents[1] / "config.py",
                 ]
             },

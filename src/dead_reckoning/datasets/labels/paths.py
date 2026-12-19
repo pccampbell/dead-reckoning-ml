@@ -9,7 +9,13 @@ from dataclasses import dataclass, replace
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
-from dead_reckoning.labels.barriers import Labels, Touches, first_touches, resolve, valid_ohlc
+from dead_reckoning.datasets.labels.barriers import (
+    Labels,
+    Touches,
+    first_touches,
+    resolve,
+    valid_ohlc,
+)
 
 REASONS = (
     "valid",

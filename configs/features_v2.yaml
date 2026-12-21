@@ -1,0 +1,161 @@
+# January follow-up: rebuild activity only; reuse all other accepted components.
+data:
+  root: ~/dead-reckoning-data
+  feed: sip
+  adjustment: raw
+universe:
+  lookback_days: 20
+  min_history_days: 20
+  max_staleness_days: 7
+  ingestion_rank: 2000
+query:
+  memory_limit: 2GB
+  threads: 4
+dataset:
+  extraction_batch: daily
+  max_batch_rows: 1000000
+  start: '2019-01-01'
+  end: '2019-02-01'
+  candidates:
+    universe_size: 500
+    decision_minutes: 5
+    execution_delay: 1
+    side: long
+  policies:
+  - name: original_60m
+    tp: 0.005
+    sl: 0.004
+    horizon: 60
+    execution_delay: 1
+    missing_tolerance: 2
+    ambiguity: conservative
+  - name: original_30m
+    tp: 0.005
+    sl: 0.004
+    horizon: 30
+    execution_delay: 1
+    missing_tolerance: 2
+    ambiguity: conservative
+  - name: wide_60m
+    tp: 0.01
+    sl: 0.008
+    horizon: 60
+    execution_delay: 1
+    missing_tolerance: 2
+    ambiguity: conservative
+  fixed_horizons:
+  - 15
+  - 30
+  - 60
+  - 90
+  - 120
+features:
+  candidate_id: foundation_2019_v2
+  groups:
+  - activity
+  artifact_ids:
+    intraday: foundation_intraday_2019_v1
+    activity: foundation_activity_2019_v2
+    daily: foundation_daily_2019_v1
+    market: foundation_market_2019_v1
+    quality: foundation_quality_2019_v1
+  reference_sessions: 20
+  min_reference_sessions: 5
+  cross_section_min_coverage: 0.8
+  session_min_coverage: 0.9
+  discontinuity_threshold: 0.25
+  max_symbols: 1000
+assembly:
+  candidate_id: foundation_2019_v2
+  feature_ids:
+    intraday: foundation_intraday_2019_v1
+    activity: foundation_activity_2019_v2
+    daily: foundation_daily_2019_v1
+    market: foundation_market_2019_v1
+    quality: foundation_quality_2019_v1
+  label_ids:
+    primary: foundation_original_60m_v2
+    fixed: foundation_fixed_v2
+  feature_columns:
+  - ret_1m
+  - ret_5m
+  - ret_15m
+  - ret_30m
+  - ret_60m
+  - ret_session
+  - acceleration_5_15
+  - reversal_1_5
+  - ret15_vol_normalized
+  - signed_jump_15m
+  - rv_5m
+  - rv_15m
+  - rv_30m
+  - rv_60m
+  - range_15m
+  - vwap_deviation_15m
+  - sma_deviation_15m
+  - range_60m
+  - vwap_deviation_60m
+  - sma_deviation_60m
+  - range_position_15m
+  - atr_15m
+  - volatility_ratio_5_60
+  - rv_session
+  - range_session
+  - distance_session_high
+  - distance_session_low
+  - vwap_deviation_session
+  - range_position_session
+  - overnight_gap
+  - distance_previous_high
+  - distance_previous_low
+  - opening_range_position
+  - opening_range_breakout
+  - volume_5m_log
+  - volume_30m_log
+  - dollar_volume_5m_log
+  - dollar_volume_30m_log
+  - trades_5m_log
+  - trades_30m_log
+  - relative_volume_5_30
+  - relative_volume_tod_5m
+  - relative_volume_tod_30m
+  - average_trade_size_15m_log
+  - trade_intensity_ratio_5_30
+  - illiquidity_15m
+  - relative_volatility_tod_15m
+  - prior_ret_1d
+  - prior_ret_5d
+  - prior_ret_20d
+  - daily_vol_5d
+  - daily_vol_20d
+  - daily_range_20d
+  - prior_dollar_volume_log
+  - liquidity_rank_percentile
+  - prior_price_deviation_20d
+  - prior_volume_ratio_20d
+  - prior_daily_open_gap
+  - prior_daily_open_close_ret
+  - spy_ret_5m
+  - spy_ret_30m
+  - spy_rv_30m
+  - relative_ret_5m
+  - relative_ret_30m
+  - xs_ret15_percentile
+  - xs_rv15_percentile
+  - xs_rvol5_percentile
+  - universe_ret15_mean
+  - universe_ret15_dispersion
+  - universe_positive_fraction
+  - minutes_since_open
+  - minutes_until_close
+  - weekday
+  - minute_coverage_60m
+  - minutes_since_last_bar
+  - history_session_fraction
+  - suspected_discontinuity
+  - cross_section_coverage
+  - tod_reference_fraction
+  - relative_dollar_volume_tod_5m
+  - relative_dollar_volume_tod_30m
+  output_id: foundation_assembled_2019_v2

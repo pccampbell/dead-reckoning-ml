@@ -88,7 +88,7 @@ def test_representative_formulae_and_early_close(snapshot):
     assert at(frames["intraday"], 15)["opening_range_position"] is not None
     assert at(frames["market"], 60)["xs_ret15_percentile"] == 1
     assert at(frames["market"], 60, "BBB")["xs_ret15_percentile"] == 0
-    assert sum(len(f.columns) - 3 for f in frames.values()) == len(CATALOG) == 79
+    assert sum(len(f.columns) - 3 for f in frames.values()) == len(CATALOG) == 81
 
 
 @pytest.mark.parametrize("minute", [0, 5, 15, 60])
@@ -198,10 +198,11 @@ def test_duplicates_and_off_grid_raw_observations_fail(snapshot):
 
 
 def test_early_close_references_do_not_supply_later_time_of_day_windows(snapshot):
-    mean, count = reference_mean(snapshot[5], "volume5", 391, (3, 391), 5)
-    assert np.isfinite(mean[:, 200]).all()
-    assert np.isnan(mean[:, 300]).all()
-    assert (count[:, 300] == 0).all()
+    for field in ("volume5", "dollar5", "dollar30"):
+        mean, count = reference_mean(snapshot[5], field, 391, (3, 391), 5)
+        assert np.isfinite(mean[:, 200]).all()
+        assert np.isnan(mean[:, 300]).all()
+        assert (count[:, 300] == 0).all()
 
 
 def test_a_missing_prior_session_does_not_compress_daily_return_windows(snapshot):
@@ -214,3 +215,62 @@ def test_a_missing_prior_session_does_not_compress_daily_return_windows(snapshot
     assert row["prior_ret_1d"] is not None
     assert row["prior_ret_5d"] is None
     assert row["daily_vol_20d"] is None
+
+
+def test_relative_dollar_volume_uses_genuine_vwap_and_prior_notional(snapshot):
+    bars, symbols, session, candidates, history, references, options = snapshot
+    doubled = bars.with_columns([pl.col(k) * 2 for k in ("open", "high", "low", "close", "vwap")])
+    frames, _ = calculate_session(
+        doubled, symbols, session, candidates, history, references, options
+    )
+    activity = at(frames["activity"], 60)
+    assert activity["relative_volume_tod_5m"] == pytest.approx(1)
+    assert activity["relative_dollar_volume_tod_5m"] == pytest.approx(2)
+    assert activity["relative_dollar_volume_tod_30m"] == pytest.approx(2)
+    sparse = [{k: v.copy() for k, v in r.items()} for r in references]
+    for r in sparse[:16]:
+        r["dollar5"][:] = np.nan
+    frames, _ = calculate_session(doubled, symbols, session, candidates, history, sparse, options)
+    assert at(frames["activity"], 60)["relative_dollar_volume_tod_5m"] is None
+    assert at(frames["activity"], 60)["relative_volume_tod_5m"] is not None
+    missing = doubled.with_columns(
+        pl.when(pl.col("timestamp") == session["open"] + timedelta(minutes=59))
+        .then(None)
+        .otherwise(pl.col("vwap"))
+        .alias("vwap")
+    )
+    frames, _ = calculate_session(
+        missing, symbols, session, candidates, history, references, options
+    )
+    assert at(frames["activity"], 60)["relative_dollar_volume_tod_5m"] is None
+
+
+def test_coverage_reasons_separate_warmup_current_history_and_cohort_threshold(snapshot):
+    from dead_reckoning.research.feature_coverage import classify_nulls
+
+    bars, symbols, session, candidates, history, references, options = snapshot
+    bars = bars.filter(
+        ~(
+            (pl.col("symbol") == "AAA")
+            & (pl.col("timestamp") == session["open"] + timedelta(minutes=59))
+        )
+    )
+    references = [{k: v.copy() for k, v in r.items()} for r in references]
+    for r in references[:16]:
+        r["dollar5"][:] = np.nan
+    frames, _ = calculate_session(bars, symbols, session, candidates, history, references, options)
+    frame = candidates
+    for f in frames.values():
+        frame = frame.join(
+            f.drop("session_date"), on=["symbol", "decision_timestamp_utc"], validate="1:1"
+        )
+    grid = minute_grid(bars, symbols, session["open"], 210)
+    reasons = classify_nulls(frame, symbols, grid, history, references, options)
+    target = (frame["symbol"] == "AAA") & (frame["decision_minute"] == 60)
+    other = (frame["symbol"] == "BBB") & (frame["decision_minute"] == 60)
+    early = (frame["symbol"] == "AAA") & (frame["decision_minute"] == 5)
+    assert reasons["rv_60m"][early.to_numpy()].item() == 1
+    assert reasons["rv_60m"][target.to_numpy()].item() == 2
+    assert reasons["relative_dollar_volume_tod_5m"][other.to_numpy()].item() == 3
+    assert reasons["xs_rv15_percentile"][other.to_numpy()].item() == 4
+    assert reasons["xs_rv15_percentile"][target.to_numpy()].item() == 2

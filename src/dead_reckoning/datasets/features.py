@@ -32,7 +32,7 @@ from dead_reckoning.datasets.dependencies import source_proof
 from dead_reckoning.features.activity import activity_features, reference_snapshot
 from dead_reckoning.features.context import market_features, quality_features
 from dead_reckoning.features.daily import daily_features
-from dead_reckoning.features.definitions import CATALOG, GROUP_VERSION, group_columns
+from dead_reckoning.features.definitions import CATALOG, GROUP_VERSIONS, group_columns
 from dead_reckoning.features.intraday import intraday_features, minute_grid
 
 log = logging.getLogger(__name__)
@@ -61,7 +61,7 @@ def feature_definition(candidate, group, options, root):
     return {
         "kind": "feature_group",
         "schema_version": 1,
-        "semantic_version": GROUP_VERSION,
+        "semantic_version": GROUP_VERSIONS[group],
         "group": group,
         "configuration": {k: getattr(options, k) for k in used},
         "source_candidate_id": candidate["artifact_id"],

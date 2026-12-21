@@ -1,6 +1,6 @@
 """Explicit model-feature catalogue; every entry is independent of label policy."""
 
-GROUP_VERSION = 1
+GROUP_VERSIONS = {"intraday": 1, "activity": 2, "daily": 1, "market": 1, "quality": 1}
 CATALOG = {}
 
 
@@ -152,6 +152,17 @@ for name, formula in {
         "Unusual participation, intensity and price movement per million dollars",
         "complete current windows; positive denominator; TOD requires at least configured "
         "5 valid reference sessions",
+    )
+for w in (5, 30):
+    add(
+        "activity",
+        f"relative_dollar_volume_tod_{w}m",
+        f"sum(bar_vwap*volume over {w}m)/mean(prior same-elapsed-boundary dollar volume)",
+        "minute volume,vwap with valid OHLC",
+        f"{w} elapsed minutes; prior reference sessions",
+        "Unusual traded notional relative to typical activity at the same time of day",
+        "complete current/reference windows; positive historical mean; configured minimum "
+        "reference sessions; no synthetic VWAP or missing-bar imputation",
     )
 for w in (1, 5, 20):
     add(

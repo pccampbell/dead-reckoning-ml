@@ -303,11 +303,13 @@ historical asset-master limitations still apply; these labels do not correct the
 
 ## Features and assembly
 
-The accepted January bundle is pinned in `configs/features_v1.yaml`: candidate
+The current January bundle is pinned in `configs/features_v2.yaml`: candidate
 `foundation_2019_v2`, primary labels `foundation_original_60m_v2`, fixed returns
 `foundation_fixed_v2`, five independently versioned feature artifacts and an
-explicit 79-column model-feature allowlist. `dataset features` generates or resumes
-groups; `dataset assemble` only joins selected existing artifacts. With that config,
+explicit 81-column model-feature allowlist. This follow-up selects activity v2 and
+assembly v2 while retaining the four other v1 groups and all candidate/label sources.
+`dataset features` generates or resumes only activity with this configuration;
+`dataset assemble` only joins selected existing artifacts. With that config,
 `dataset status` marks the selected IDs rather than implying every complete artifact
 is a training input.
 
@@ -315,6 +317,10 @@ See [feature formulas, availability rules and commands](features.md). Assembly
 preserves all candidate rows, null features and invalid labels; column roles in its
 metadata distinguish model inputs, targets, identifiers and diagnostics. Future
 label-path diagnostics can never be selected through the feature catalogue allowlist.
+Conditional expiration return is explicitly registered as a modeling target; only
+valid EXPIRE rows have values. TP/SL exits and invalid labels remain null.
+The original 79-feature bundle in `configs/features_v1.yaml` remains available for
+reading. Changed definitions require new artifact IDs; no old artifacts are migrated.
 
 ## Research compatibility
 

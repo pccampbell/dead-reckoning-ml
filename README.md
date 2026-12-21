@@ -200,19 +200,23 @@ Training and chronological splits remain subsequent work. See
 [architecture, schemas and command examples](docs/datasets.md)
 and the [measured performance and organization review](docs/performance.md).
 
-The explicit January development bundle selects the accepted v2 candidate/label
-artifacts, five feature groups and 79 allowlisted model inputs:
+The current January development bundle selects the accepted candidate/label
+artifacts, five feature groups and 81 allowlisted model inputs. It reuses four v1
+groups and adds two time-of-day relative dollar-volume features in activity v2:
 
 ```powershell
-dead-reckoning --config configs/features_v1.yaml dataset features
-dead-reckoning --config configs/features_v1.yaml dataset assemble
-dead-reckoning --config configs/features_v1.yaml dataset status
+dead-reckoning --config configs/features_v2.yaml dataset features
+dead-reckoning --config configs/features_v2.yaml dataset assemble
+dead-reckoning --config configs/features_v2.yaml dataset status
 ```
 
 See [feature definitions, missing-data rules and assembly](docs/features.md).
-The bounded validation report can be regenerated with
-`python scripts/validate_features.py`; add `--build` to generate/resume features and
-assembly first. Existing candidate/label artifacts remain read-only.
+The feature command above builds/resumes only activity; assembly joins all five
+selected groups. The earlier 79-feature bundle remains pinned in `features_v1.yaml`
+for reading. Its original validation is `scripts/validate_features.py`.
+For the limited follow-up, run `python -m dead_reckoning.research.feature_coverage`
+and `python scripts/validate_feature_followup.py`; these only audit existing data.
+Existing candidate/label artifacts remain read-only.
 
 ## Development
 

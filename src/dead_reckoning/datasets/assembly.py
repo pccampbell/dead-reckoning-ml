@@ -26,12 +26,35 @@ from dead_reckoning.datasets.dependencies import validate_source_proof
 from dead_reckoning.datasets.features import checked_candidates, exact_keys
 from dead_reckoning.features.definitions import CATALOG
 
+BARRIER_TARGETS = {
+    "outcome": {"type": "classification", "valid_when": "label_valid"},
+    "realized_trade_return": {"type": "regression", "valid_when": "label_valid"},
+    "expiration_return": {
+        "type": "conditional_regression",
+        "valid_when": "label_valid and outcome == EXPIRE",
+        "missing": "null for TP/SL exits and invalid labels; never substitute zero",
+    },
+}
+
+
+def target_definitions(alias, meta):
+    definition = meta["definition"]
+    if definition["kind"] == "triple_barrier":
+        return {f"label_{alias}__{name}": value for name, value in BARRIER_TARGETS.items()}
+    return {
+        f"label_{alias}__return_{h}m": {
+            "type": "regression",
+            "valid_when": f"valid_{h}m",
+        }
+        for h in definition["configuration"]["horizons"]
+    }
+
 
 def assembly_definition(selection, candidate, features, labels, root):
     return {
         "kind": "assembled",
         "schema_version": 1,
-        "semantic_version": 1,
+        "semantic_version": 2,
         "source_candidate_id": candidate["artifact_id"],
         "source_candidate_definition": digest(semantic_definition(candidate["definition"], root)),
         "configuration": selection.model_dump(exclude={"output_id"}),
@@ -40,6 +63,11 @@ def assembly_definition(selection, candidate, features, labels, root):
         },
         "label_definitions": {
             g: digest(semantic_definition(m["definition"], root)) for g, (_, m) in labels.items()
+        },
+        "modeling_targets": {
+            k: v
+            for alias, (_, m) in labels.items()
+            for k, v in target_definitions(alias, m).items()
         },
     }
 
@@ -76,9 +104,7 @@ def assemble_frames(candidates, features, labels, allowlist):
             frame.select(*KEYS, *columns).rename(rename), on=KEYS, how="left", validate="1:1"
         )
         for name in columns:
-            target = name in {"outcome", "realized_trade_return"} or (
-                name.startswith("return_") and name.endswith("m")
-            )
+            target = name in BARRIER_TARGETS or (name.startswith("return_") and name.endswith("m"))
             roles["targets" if target else "diagnostics"].append(rename[name])
     if result.height != candidates.height:
         raise ValueError("Assembly changed candidate row count")
@@ -124,6 +150,7 @@ def build_assembly(config, start=None, end=None, output_id=None, rebuild=False):
     identifier = output_id or selection.output_id or f"assembled_{digest(definition)[:16]}"
     with writer_lock(artifact_path(root, "assembled", identifier)):
         folder, meta = open_artifact(root, "assembled", "assembled", definition, identifier)
+        meta["target_definitions"] = definition["modeling_targets"]
         plan_partitions(folder, meta, [s["session_date"] for s in schedule])
         built = skipped = 0
         for _, iterator in groupby(

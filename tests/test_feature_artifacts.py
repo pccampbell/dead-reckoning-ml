@@ -164,7 +164,7 @@ def test_independent_generation_new_members_resume_extension_and_assembly(histor
     assert assembled["built_partitions"] == 2 and assembled["rows"] == 240
     assert build_assembly(config)["built_partitions"] == 0
     _, combined = read_artifact(config.data.root, "assembled", "assembled")
-    assert len(combined["column_roles"]["features"]) == 79
+    assert len(combined["column_roles"]["features"]) == 81
     assert "label_primary__missing_minutes" in combined["column_roles"]["diagnostics"]
     # Select a smaller feature set and a different existing target without touching sources.
     feature_metadata = {

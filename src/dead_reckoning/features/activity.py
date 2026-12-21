@@ -11,6 +11,8 @@ def reference_snapshot(grid):
         "volume5": rolling(grid["volume"], 5),
         "volume30": rolling(grid["volume"], 30),
         "rv15": np.sqrt(rolling(grid["log_return"] ** 2, 15)),
+        "dollar5": rolling(grid["volume"] * grid["vwap"], 5),
+        "dollar30": rolling(grid["volume"] * grid["vwap"], 30),
     }
     return {
         name: np.pad(value, ((0, 0), (0, 391 - value.shape[1])), constant_values=np.nan).astype(
@@ -52,6 +54,15 @@ def activity_features(grid, references, options, intraday):
             options.min_reference_sessions,
         )
         result[f"relative_volume_tod_{w}m"] = divide(current, typical)
+        dollars = rolling(grid["volume"] * grid["vwap"], w)
+        typical_dollars, _ = reference_mean(
+            references,
+            f"dollar{w}",
+            dollars.shape[1],
+            dollars.shape,
+            options.min_reference_sessions,
+        )
+        result[f"relative_dollar_volume_tod_{w}m"] = divide(dollars, typical_dollars)
         if w == 5:
             reference_count = count
     result["average_trade_size_15m_log"] = np.log1p(

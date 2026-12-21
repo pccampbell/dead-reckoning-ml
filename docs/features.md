@@ -1,9 +1,16 @@
 # Feature generation and dataset assembly
 
-The January 2019 development bundle is pinned in `configs/features_v1.yaml`.
+The current January 2019 development bundle is pinned in `configs/features_v2.yaml`.
 It references `foundation_2019_v2`, `foundation_original_60m_v2` and
-`foundation_fixed_v2` explicitly. The configuration lists all 79 model features
+`foundation_fixed_v2` explicitly. The configuration lists all 81 model features
 individually. Benchmark artifacts and earlier builds are never selected implicitly.
+
+The follow-up adds only `relative_dollar_volume_tod_5m` and `_30m` in activity
+semantic version 2. Assembly semantic version 2 explicitly registers conditional
+expiration return as a target. The other four feature groups retain version 1 and
+their existing artifacts. The previous 79-feature selection remains in
+`configs/features_v1.yaml` for reading; use the recorded original implementation
+to reproduce its definitions. Current builds require new IDs for changed definitions.
 
 ## Independent stages
 
@@ -53,6 +60,9 @@ absolute fractional movement per million dollars traded, not spreads/order flow.
 Time-of-day references use the identical elapsed-session window across 20 prior
 sessions and require at least five complete reference windows. Early closes
 contribute only intervals they actually contain. Quality columns expose coverage.
+Relative dollar volume uses sum(genuine bar VWAP × share volume) in both current
+and historical windows, divided by the mean historical sum. Missing VWAP makes
+the affected dollar window unavailable; share-volume features keep their own inputs.
 Cross-sectional ranks use average ties on [0,1], today's eligible candidates,
 >=2 observations and >=80% feature-specific coverage. Universe aggregates apply
 the same threshold. No eligibility filter depends on future label validity.
@@ -74,16 +84,17 @@ flow require further source conventions/data work and are not fabricated.
 ## CLI and pinned bundle
 
 ```powershell
-dead-reckoning --config configs/features_v1.yaml dataset features
+# Only activity v2 is built; the other four selected v1 groups are reused.
+dead-reckoning --config configs/features_v2.yaml dataset features
 
 # Rebuild one group for a selected interval.
-dead-reckoning --config configs/features_v1.yaml dataset features --group activity --start 2019-01-31 --end 2019-02-01 --rebuild
+dead-reckoning --config configs/features_v2.yaml dataset features --group activity --start 2019-01-31 --end 2019-02-01 --rebuild
 
 # Join existing artifacts; candidates/labels are not regenerated.
-dead-reckoning --config configs/features_v1.yaml dataset assemble
+dead-reckoning --config configs/features_v2.yaml dataset assemble
 
 # [selected] marks IDs pinned by this configuration.
-dead-reckoning --config configs/features_v1.yaml dataset status
+dead-reckoning --config configs/features_v2.yaml dataset status
 ```
 
 Change `assembly.label_ids`, `assembly.feature_ids` and the explicit
@@ -92,11 +103,32 @@ use a new assembled ID for different semantics. Assembly performs no feature
 computation. Use `--candidate-id` to explicitly select another candidate source.
 
 Assembled metadata defines `column_roles`: identifiers, features, targets and
-diagnostics. Targets include barrier outcome/realized return and fixed returns.
+diagnostics. Targets include barrier outcome/realized return, conditional expiration
+return and fixed returns. Metadata `target_definitions` specifies target type and
+validity conditions. `label_primary__expiration_return` is a conditional regression
+target, usable only on valid EXPIRE outcomes; TP/SL exits and invalid labels remain
+null, never zero. This target registration does not change any label values.
 All other label fields (validity, future missing-minute statistics, entry/exit
 prices and holding times) remain diagnostics. Consumers must select
 `column_roles.features`, never all numeric columns. Null handling, chronological
 splits, model fitting and backtesting remain subsequent work.
+
+## Follow-up coverage and warnings
+
+`python -m dead_reckoning.research.feature_coverage` audits the existing January
+assembly without generating features or labels. It reports valid-primary-label
+observations by elapsed time and prior liquidity rank, attributing nulls to session
+warm-up, current inputs, historical inputs, cohort thresholds or other undefined
+values/discontinuity masks. Cross-sectional eligibility always uses the full
+candidate population before label filtering. `python scripts/validate_feature_followup.py`
+checks original-artifact preservation, exact old-column equivalence and independent
+raw-bar dollar-volume calculations, and writes the concise report under
+`research/feature_followup/january_2019_v2/` in the data root.
+
+The original 272 test warnings all concern exchange-calendars using a pandas UTC
+conversion deprecated for pandas 4. The explicit `pandas<4` bound prevents that
+unsupported upgrade. UTC nanosecond, DST and early-close regression tests verify
+current behavior; the warning remains visible until the upstream conversion is fixed.
 
 ## Feature catalogue
 
@@ -152,6 +184,8 @@ in feature artifact metadata. All entries obey the availability/units above.
 | `trade_intensity_ratio_5_30` | activity | Unusual participation, intensity and price movement per million dollars | trade_count_5m/(trade_count_30m/6) | minute OHLC,volume,vwap,trade_count | up to 30m; TOD uses configurable 20 strictly prior sessions | complete current windows; positive denominator; TOD requires at least configured 5 valid reference sessions |
 | `illiquidity_15m` | activity | Unusual participation, intensity and price movement per million dollars | abs(ret_15m)/(sum(bar_vwap*volume) over 15m / 1e6) | minute OHLC,volume,vwap,trade_count | up to 30m; TOD uses configurable 20 strictly prior sessions | complete current windows; positive denominator; TOD requires at least configured 5 valid reference sessions |
 | `relative_volatility_tod_15m` | activity | Unusual participation, intensity and price movement per million dollars | rv_15m/mean(prior same-elapsed-boundary rv_15m) | minute OHLC,volume,vwap,trade_count | up to 30m; TOD uses configurable 20 strictly prior sessions | complete current windows; positive denominator; TOD requires at least configured 5 valid reference sessions |
+| `relative_dollar_volume_tod_5m` | activity | Unusual dollar participation at this time of day | sum(volume*VWAP,5m)/mean(prior same-time 5m sums) | genuine minute volume,VWAP | 5m; 20 prior sessions | complete current/reference windows; at least 5 references; positive historical mean |
+| `relative_dollar_volume_tod_30m` | activity | Unusual dollar participation at this time of day | sum(volume*VWAP,30m)/mean(prior same-time 30m sums) | genuine minute volume,VWAP | 30m; 20 prior sessions | complete current/reference windows; at least 5 references; positive historical mean |
 | `prior_ret_1d` | daily | Prior trend | prior_close/prior_close_1_sessions_earlier-1 | daily close,open | 2 strictly prior scheduled sessions | complete scheduled close path; no flagged discontinuity |
 | `prior_ret_5d` | daily | Prior trend | prior_close/prior_close_5_sessions_earlier-1 | daily close,open | 6 strictly prior scheduled sessions | complete scheduled close path; no flagged discontinuity |
 | `prior_ret_20d` | daily | Prior trend | prior_close/prior_close_20_sessions_earlier-1 | daily close,open | 21 strictly prior scheduled sessions | complete scheduled close path; no flagged discontinuity |

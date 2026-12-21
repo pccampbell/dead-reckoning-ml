@@ -1,1 +1,1 @@
-"""Reserved for future feature engineering; not implemented in Step 1."""
+"""Point-in-time feature calculations independent of storage and dataset orchestration."""

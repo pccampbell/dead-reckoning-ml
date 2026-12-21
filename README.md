@@ -194,10 +194,25 @@ dead-reckoning --config configs/dataset_v1.yaml dataset status
 
 These defaults build only January 2019, with no downloads. Configuration fingerprints,
 daily atomic Parquet partitions and manifests support resume, additional date ranges,
-selected partition rebuilds and independent label policies. Future feature groups
-join using the same symbol/UTC decision keys. Features, assembly and training are not
-implemented here. See [architecture, schemas and command examples](docs/datasets.md)
+selected partition rebuilds and independent label policies. Independently versioned
+feature groups and dataset assembly join on the same symbol/UTC decision keys.
+Training and chronological splits remain subsequent work. See
+[architecture, schemas and command examples](docs/datasets.md)
 and the [measured performance and organization review](docs/performance.md).
+
+The explicit January development bundle selects the accepted v2 candidate/label
+artifacts, five feature groups and 79 allowlisted model inputs:
+
+```powershell
+dead-reckoning --config configs/features_v1.yaml dataset features
+dead-reckoning --config configs/features_v1.yaml dataset assemble
+dead-reckoning --config configs/features_v1.yaml dataset status
+```
+
+See [feature definitions, missing-data rules and assembly](docs/features.md).
+The bounded validation report can be regenerated with
+`python scripts/validate_features.py`; add `--build` to generate/resume features and
+assembly first. Existing candidate/label artifacts remain read-only.
 
 ## Development
 

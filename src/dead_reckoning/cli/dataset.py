@@ -88,9 +88,21 @@ def dataset_state(ctx: typer.Context):
     with friendly_errors():
         results = dataset_status(ctx.obj.data.root)
         typer.echo(f"Data root: {ctx.obj.data.root}")
+        selection = ctx.obj.assembly
+        selected = set()
+        if selection:
+            selected = {("candidates", selection.candidate_id)}
+            selected.update(
+                ("features", identifier) for identifier in selection.feature_ids.values()
+            )
+            selected.update(("labels", identifier) for identifier in selection.label_ids.values())
+            if selection.output_id:
+                selected.add(("assembled", selection.output_id))
+            typer.echo("[selected] marks the exact artifact IDs pinned by assembly configuration.")
         for item in results:
             coverage = item["coverage"] or {}
             typer.echo(
+                f"{'[selected] ' if (item['stage'], item['artifact_id']) in selected else ''}"
                 f"{item['stage']}/{item['artifact_id']} ({item['kind']}): "
                 f"{item['complete']} complete, {item['pending']} pending, "
                 f"{item['missing_files']} missing files; "
@@ -99,3 +111,60 @@ def dataset_state(ctx: typer.Context):
             )
         if not results:
             typer.echo("No dataset artifacts yet.")
+
+
+@app.command("features")
+def dataset_features(
+    ctx: typer.Context,
+    candidate_id: str | None = None,
+    group: Annotated[
+        list[str] | None, typer.Option(help="Repeat for independent feature groups.")
+    ] = None,
+    start: str | None = None,
+    end: str | None = None,
+    rebuild: bool = False,
+):
+    """Generate independently resumable features from completed historical observations."""
+    from dead_reckoning.datasets.features import build_features
+
+    with friendly_errors():
+        results = build_features(
+            ctx.obj,
+            candidate_id,
+            group,
+            date.fromisoformat(start) if start else None,
+            date.fromisoformat(end) if end else None,
+            rebuild,
+        )
+        for result in results:
+            typer.echo(
+                f"Features {result['artifact_id']}: {result['rows']:,} rows; "
+                f"{result['built_partitions']} built, {result['skipped_partitions']} skipped; "
+                f"{result['elapsed_seconds']:.1f}s."
+            )
+
+
+@app.command("assemble")
+def dataset_assemble(
+    ctx: typer.Context,
+    start: str | None = None,
+    end: str | None = None,
+    output_id: str | None = None,
+    rebuild: bool = False,
+):
+    """Join the exact artifacts and model-feature allowlist pinned in assembly configuration."""
+    from dead_reckoning.datasets.assembly import build_assembly
+
+    with friendly_errors():
+        result = build_assembly(
+            ctx.obj,
+            date.fromisoformat(start) if start else None,
+            date.fromisoformat(end) if end else None,
+            output_id,
+            rebuild,
+        )
+        typer.echo(
+            f"Assembled {result['artifact_id']}: {result['rows']:,} rows; "
+            f"{result['built_partitions']} built, {result['skipped_partitions']} skipped; "
+            f"{result['elapsed_seconds']:.1f}s."
+        )

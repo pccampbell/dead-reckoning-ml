@@ -43,6 +43,7 @@ def provenance():
         base / "config.py",
         *sorted((base / "data").rglob("*.py")),
         *sorted((base / "datasets").rglob("*.py")),
+        *sorted((base / "features").rglob("*.py")),
         Path(__file__).with_name("legacy_implementations.json"),
     ]
     return {

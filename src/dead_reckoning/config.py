@@ -151,6 +151,48 @@ class DatasetConfig(StrictModel):
         return self
 
 
+class FeatureConfig(StrictModel):
+    candidate_id: str | None = None
+    groups: list[Literal["intraday", "activity", "daily", "market", "quality"]] = Field(
+        default_factory=lambda: ["intraday", "activity", "daily", "market", "quality"]
+    )
+    artifact_ids: dict[str, str] = Field(default_factory=dict)
+    reference_sessions: int = Field(default=20, ge=1, le=60)
+    min_reference_sessions: int = Field(default=5, ge=1, le=60)
+    cross_section_min_coverage: float = Field(default=0.8, gt=0, le=1)
+    session_min_coverage: float = Field(default=0.9, gt=0, le=1)
+    discontinuity_threshold: float = Field(default=0.25, gt=0, lt=1)
+    max_symbols: int = Field(default=1000, ge=1)
+
+    @model_validator(mode="after")
+    def valid_features(self) -> Self:
+        if not self.groups or len(set(self.groups)) != len(self.groups):
+            raise ValueError("Feature groups must be nonempty and unique")
+        if set(self.artifact_ids) - {"intraday", "activity", "daily", "market", "quality"}:
+            raise ValueError("Unknown feature artifact group")
+        if self.min_reference_sessions > self.reference_sessions:
+            raise ValueError("min_reference_sessions must not exceed reference_sessions")
+        return self
+
+
+class AssemblyConfig(StrictModel):
+    candidate_id: str
+    feature_ids: dict[str, str] = Field(min_length=1)
+    label_ids: dict[str, str] = Field(min_length=1)
+    feature_columns: list[str] = Field(min_length=1)
+    output_id: str | None = None
+
+    @model_validator(mode="after")
+    def valid_selection(self) -> Self:
+        if len(set(self.feature_columns)) != len(self.feature_columns):
+            raise ValueError("Assembly feature allowlist must be unique")
+        import re
+
+        if any(not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", a) for a in self.label_ids):
+            raise ValueError("Label aliases must be simple names")
+        return self
+
+
 class Config(StrictModel):
     data: DataConfig
     universe: UniverseConfig = Field(default_factory=UniverseConfig)
@@ -158,6 +200,8 @@ class Config(StrictModel):
     query: QueryConfig = Field(default_factory=QueryConfig)
     research: LabelStudyConfig = Field(default_factory=LabelStudyConfig)
     dataset: DatasetConfig = Field(default_factory=DatasetConfig)
+    features: FeatureConfig = Field(default_factory=FeatureConfig)
+    assembly: AssemblyConfig | None = None
 
 
 def load_config(path: Path) -> Config:

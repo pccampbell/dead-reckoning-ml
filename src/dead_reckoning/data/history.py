@@ -42,11 +42,13 @@ class HistoricalAccess:
         batch="daily",
         max_batch_rows=1_000_000,
         coverage=None,
+        allow_missing_coverage=False,
     ):
         if batch not in {"daily", "weekly", "monthly"} or max_batch_rows < 1:
             raise ValueError("Invalid historical extraction batch or row limit")
         self.root, self.schedule, self.symbols = root, schedule, symbols_by_day
         self.batch, self.max_batch_rows = batch, max_batch_rows
+        self.allow_missing_coverage = allow_missing_coverage
         lower, upper = schedule[0]["session_date"], schedule[-1]["session_date"] + timedelta(days=1)
         self.coverage = coverage if coverage is not None else minute_inventory(root, lower, upper)
         self.by_symbol = {}
@@ -66,7 +68,7 @@ class HistoricalAccess:
             if not selected:
                 missing.append(symbol)
             rows.extend(selected)
-        if missing:
+        if missing and not self.allow_missing_coverage:
             raise ValueError(
                 f"Minute manifest missing {len(missing)} symbols on {day}: {missing[:5]}"
             )
@@ -96,7 +98,10 @@ class HistoricalAccess:
                     stat.st_mtime_ns,
                 )
             files.append(self.files[path])
-        result = MinutePlan(paths, {"coverage": frame.to_dicts(), "files": files})
+        provenance = {"coverage": frame.to_dicts(), "files": files}
+        if self.allow_missing_coverage:
+            provenance["missing_symbols"] = missing
+        result = MinutePlan(paths, provenance)
         self.plans[day] = result
         return result
 
@@ -141,6 +146,12 @@ class HistoricalAccess:
                 "Historical columns must include symbol/timestamp and valid raw fields"
             )
         paths = sorted({p for s in group for p in self.plan(s["session_date"]).paths})
+        if not paths:
+            from dead_reckoning.data.providers.alpaca import BAR_SCHEMA
+
+            return pl.DataFrame(schema={"session_date": pl.Date, **BAR_SCHEMA}).select(
+                "session_date", *columns
+            )
         if len(group) == 1:
             session = group[0]
             frame = read_minutes(
@@ -312,3 +323,60 @@ def read_minutes(
         + limit,
         params={"paths": paths, "symbols": symbols, "opening": opening, "closing": closing},
     ).pl()
+
+
+def read_daily_history(db, root, symbols, schedule, row_limit):
+    """Bounded daily lookback independent of universe membership; no source mutation."""
+    lower, upper = schedule[0]["session_date"], schedule[-1]["session_date"] + timedelta(days=1)
+    with duckdb.connect(str(root / "metadata/ingestion.duckdb"), read_only=True) as manifest:
+        coverage = manifest.sql(
+            """SELECT * FROM coverage WHERE status='complete' AND dataset='daily_bars'
+                AND timeframe='1Day' AND feed='sip' AND adjustment='raw'
+                AND start_date < $end AND end_date > $start
+                AND symbol IN (SELECT unnest($symbols)) ORDER BY path,symbol""",
+            params={"start": lower, "end": upper, "symbols": symbols},
+        ).pl()
+    paths = [root / p for p in coverage["path"].unique().sort()]
+    files = []
+    for path in paths:
+        if not path.is_file():
+            raise ValueError(f"Manifest references missing daily file: {path}")
+        metadata = read_metadata(path)
+        if any(
+            metadata.get(k) != v
+            for k, v in {
+                "feed": "sip",
+                "adjustment": "raw",
+                "asof": "-",
+                "timeframe": "1Day",
+            }.items()
+        ):
+            raise ValueError(f"Unexpected daily data conventions: {path}")
+        stat = path.stat()
+        files.append((str(path.relative_to(root)), stat.st_size, stat.st_mtime_ns))
+    schema = {
+        "symbol": pl.String,
+        "session_date": pl.Date,
+        **{k: pl.Float64 for k in ("open", "high", "low", "close", "volume")},
+    }
+    if paths:
+        frame = db.sql(
+            """SELECT symbol,CAST(timezone('America/New_York',timestamp) AS DATE) AS session_date,
+                open,high,low,close,volume FROM read_parquet($paths,hive_partitioning=false)
+                WHERE symbol IN (SELECT unnest($symbols)) AND session_date >= $start
+                    AND session_date < $end ORDER BY symbol,session_date LIMIT $limit""",
+            params={
+                "paths": [str(p) for p in paths],
+                "symbols": symbols,
+                "start": lower,
+                "end": upper,
+                "limit": row_limit + 1,
+            },
+        ).pl()
+        if frame.height > row_limit:
+            raise ValueError("Daily history exceeds max_batch_rows")
+        if frame.select(pl.struct("symbol", "session_date").n_unique()).item() != frame.height:
+            raise ValueError("Duplicate daily symbol/session keys")
+    else:
+        frame = pl.DataFrame(schema=schema)
+    return frame, {"coverage": coverage.to_dicts(), "files": files}

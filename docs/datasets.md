@@ -1,8 +1,8 @@
 # Candidate and label datasets
 
 Stages are independent: **candidates → labels / feature groups → assembly → training**.
-Only candidates and labels are implemented. Future features join on
-`(symbol, decision_timestamp_utc)` within a referenced candidate artifact. No feature
+Candidates, labels, feature groups and dataset assembly are implemented. Features join on
+`(symbol, decision_timestamp_utc)` within an explicitly referenced candidate artifact. No feature
 store, scheduler, distributed runtime, or additional downloads are involved.
 
 ## Storage and identity
@@ -17,8 +17,8 @@ datasets/
     session_date=YYYY-MM-DD/part.parquet
   labels/<barrier_label_id>/...
   labels/<fixed_horizon_id>/...
-  features/<future_feature_group_id>/...   # convention only; not implemented
-  assembled/<future_dataset_id>/...       # convention only; not implemented
+  features/<feature_group_id>/...
+  assembled/<assembled_dataset_id>/...
 ```
 
 One daily file contains all selected securities: normally 39,000 rows for 500
@@ -91,12 +91,15 @@ dead_reckoning/
     candidates.py
     artifacts.py
     compatibility.py
+    features.py          # independent feature-group orchestration
+    dependencies.py      # compact raw-source proofs
+    assembly.py          # pinned selection and exact joins
     labels/
       barriers.py        # numerical first touches and execution
       paths.py           # scheduled fit, missing-bar quality, fixed returns
       targets.py         # keyed target DataFrames
       build.py           # artifact orchestration
-  features/              # unchanged; future reusable calculations
+  features/              # reusable calculations and explicit feature catalogue
   cli/
     __init__.py          # Typer app and command registration
     __main__.py          # python -m dead_reckoning.cli
@@ -126,7 +129,9 @@ stays in the data, dataset and research packages.
 per monthly work window. Its readers join the exact session's symbols and scheduled
 regular hours, so batching does not admit extended hours, future membership or
 overnight label paths. Callers may request raw OHLCV/count/VWAP columns for independent
-future feature calculations. It persists no raw copies.
+independent feature calculations. It persists no raw copies. Feature lookbacks request
+symbols independently of their historical universe membership, including prior days
+on which a currently eligible security was outside the selected universe.
 
 `dataset.extraction_batch` supports `daily` (default), `weekly` (ISO calendar weeks)
 and `monthly`. Outputs remain daily. `max_batch_rows` defaults to 1,000,000: estimates
@@ -171,7 +176,7 @@ returned bars still generates candidates and later produces explicit invalid lab
 
 Execution delay is a candidate convention recorded in metadata. Label policies
 must use the same delay. To change it, create a new candidate definition. Decisions
-are at the scheduled grid instant; future feature code must use information
+are at the scheduled grid instant; feature calculations use information
 available at or before that instant under its own documented availability rules.
 
 ## Barrier targets
@@ -276,7 +281,7 @@ skipped. To rebuild one date, use `--start 2019-01-31 --end 2019-02-01 --rebuild
 on the applicable stage with the same artifact ID. Only that session is replaced.
 If candidate rows changed, rebuild dependent target partitions explicitly.
 Append another range with `--start`/`--end` and the same definition/ID; earlier
-partitions remain untouched. Feature groups will use the same dependency convention.
+partitions remain untouched. Feature groups use the same dependency convention.
 Status reports registered partitions and missing output files; generation performs
 the stronger dependency/content checks.
 
@@ -292,9 +297,24 @@ dead-reckoning --config configs/dataset_v1.yaml dataset labels --candidate-id <c
 ```
 
 No full-range build is launched by this implementation. Validation remains before
-2024. Chronological splits, overlap purging, features, assembly, training and
+2024. Chronological splits, overlap purging, training and
 backtesting are subsequent work. Existing raw corporate-action conventions and
 historical asset-master limitations still apply; these labels do not correct them.
+
+## Features and assembly
+
+The accepted January bundle is pinned in `configs/features_v1.yaml`: candidate
+`foundation_2019_v2`, primary labels `foundation_original_60m_v2`, fixed returns
+`foundation_fixed_v2`, five independently versioned feature artifacts and an
+explicit 79-column model-feature allowlist. `dataset features` generates or resumes
+groups; `dataset assemble` only joins selected existing artifacts. With that config,
+`dataset status` marks the selected IDs rather than implying every complete artifact
+is a training input.
+
+See [feature formulas, availability rules and commands](features.md). Assembly
+preserves all candidate rows, null features and invalid labels; column roles in its
+metadata distinguish model inputs, targets, identifiers and diagnostics. Future
+label-path diagnostics can never be selected through the feature catalogue allowlist.
 
 ## Research compatibility
 
